@@ -1,0 +1,72 @@
+name: Release SpeechBridge.zip
+
+on:
+  push:
+    tags:
+      - "v*"
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 20
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binaries
+        run: cargo build --release --locked --bins
+
+      - name: Package SpeechBridge.zip
+        shell: pwsh
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP "sb_stage"
+          $inner = Join-Path $stage "speech-bridge"
+          New-Item -ItemType Directory -Force -Path $inner | Out-Null
+          Copy-Item "target\release\speech-bridge.exe" $inner
+          Copy-Item "target\release\speech-bench.exe" $inner
+          Copy-Item "Setup.bat","setup.ps1","hotwords.txt","README.md" $inner
+          Compress-Archive -Path $inner -DestinationPath "SpeechBridge.zip" -CompressionLevel Optimal
+          Get-Item "SpeechBridge.zip" | Select-Object Name, Length
+
+      - name: Collect recent commit notes
+        id: notes
+        shell: pwsh
+        run: |
+          $log = git log -n 10 --pretty=format:"- %s (%h)"
+          "body<<EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "## Recent Changes" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $log | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "EOF" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Determine release tag
+        id: tag
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            "name=$($env:GITHUB_REF_NAME)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "title=Speech Bridge $($env:GITHUB_REF_NAME)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "name=latest" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+            "title=Speech Bridge (Latest)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: ${{ steps.tag.outputs.title }}
+          body: ${{ steps.notes.outputs.body }}
+          files: SpeechBridge.zip
+          make_latest: "true"
