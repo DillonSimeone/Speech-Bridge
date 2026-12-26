@@ -1,5 +1,6 @@
 # Local TTS/STT runtimes, DLLs, and neural voice/speech models
 piper/
+voices/
 whisper/
 runtime/
 models/
