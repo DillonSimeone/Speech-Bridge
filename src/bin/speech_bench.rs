@@ -38,9 +38,12 @@ struct Args {
     suite: Option<String>,
     report_html: Option<PathBuf>,
     write_best: Option<PathBuf>,
+    interactive: bool,
 }
 
 fn parse_args() -> Args {
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    let interactive = raw_args.is_empty();
     let mut args = Args {
         bench_dir: PathBuf::from("bench_data"),
         regen: false,
@@ -59,9 +62,38 @@ fn parse_args() -> Args {
         suite: None,
         report_html: None,
         write_best: None,
+        interactive,
     };
 
-    let mut it = std::env::args().skip(1);
+    if interactive {
+        use std::io::Write;
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let _ = std::env::set_current_dir(dir);
+            }
+        }
+        println!("========================================================================");
+        println!("  SPEECH_BRIDGE :: LAPTOP BENCHMARK & DIAGNOSTIC REPORT");
+        println!("========================================================================");
+        println!();
+        println!("Choose benchmark mode:");
+        println!("  [1] Fast benchmark       (recommended - CUDA vs CPU, denoisers, near/mid/far mics, speaker sweep)");
+        println!("  [2] Exhaustive benchmark (slow - every noise x SNR x mic distance + legacy Whisper baseline)");
+        println!();
+        print!("Enter 1 or 2 [default 1]: ");
+        let _ = std::io::stdout().flush();
+        let mut line = String::new();
+        let _ = std::io::stdin().read_line(&mut line);
+        let suite = if line.trim() == "2" { "exhaustive" } else { "fast" };
+        println!("\nRunning {suite} benchmark... This will generate benchmark_report.html and");
+        println!("speech-bridge-best.bat, then open the report in your default browser.\n");
+        args.suite = Some(suite.to_string());
+        args.report_html = Some(PathBuf::from("benchmark_report.html"));
+        args.write_best = Some(PathBuf::from("speech-bridge-best.bat"));
+        return args;
+    }
+
+    let mut it = raw_args.into_iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--test-loopback" => args.test_loopback = true,
@@ -1132,13 +1164,36 @@ fn main() {
             let _ = std::fs::create_dir_all(parent);
         }
         match std::fs::write(html_path, html) {
-            Ok(_) => println!("[OK] Wrote standalone HTML report: {}", html_path.display()),
+            Ok(_) => {
+                println!("[OK] Wrote standalone HTML report: {}", html_path.display());
+                if args.interactive {
+                    let abs = std::fs::canonicalize(html_path).unwrap_or_else(|_| html_path.clone());
+                    let _ = std::process::Command::new("cmd")
+                        .args(["/C", "start", "", &abs.to_string_lossy()])
+                        .spawn();
+                    println!("\n[DONE] Opened benchmark_report.html in your default browser.");
+                    println!("Send benchmark_report.html if you want help diagnosing GPU/speed/speaker issues.");
+                    println!("Double-click speech-bridge-best.bat to launch Speech Bridge with the winning settings.");
+                    pause_before_exit();
+                }
+            }
             Err(e) => {
                 eprintln!("[ERROR] Failed writing HTML report {}: {e}", html_path.display());
+                if args.interactive {
+                    pause_before_exit();
+                }
                 std::process::exit(1);
             }
         }
     }
+}
+
+fn pause_before_exit() {
+    use std::io::Write;
+    print!("\nPress Enter to close...");
+    let _ = std::io::stdout().flush();
+    let mut buf = String::new();
+    let _ = std::io::stdin().read_line(&mut buf);
 }
 
 #[allow(clippy::too_many_arguments)]
