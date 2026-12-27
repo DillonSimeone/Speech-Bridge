@@ -8,7 +8,8 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PioDir = Join-Path $Root "esp32c3_ble_mic"
 $FwDir = Join-Path $Root "firmware"
 
-$PenvScripts = Join-Path $env:USERPROFILE ".platformio\penv\Scripts"
+$PioHome = if ($env:PLATFORMIO_CORE_DIR) { $env:PLATFORMIO_CORE_DIR } else { Join-Path $env:USERPROFILE ".platformio" }
+$PenvScripts = Join-Path $PioHome "penv\Scripts"
 $PioExe = Join-Path $PenvScripts "pio.exe"
 if (Test-Path $PioExe) {
     $env:PATH = "$PenvScripts;$env:PATH"
@@ -132,7 +133,7 @@ foreach ($bin in @("bootloader.bin", "partitions.bin", "firmware.bin")) {
         Copy-Item $srcBin (Join-Path $FwDir $bin) -Force
     }
 }
-$bootApp = Get-ChildItem (Join-Path $env:USERPROFILE ".platformio\packages\framework-arduinoespressif32\tools\partitions") -Filter "boot_app0.bin" -ErrorAction SilentlyContinue | Select-Object -First 1
+$bootApp = Get-ChildItem (Join-Path $PioHome "packages\framework-arduinoespressif32*\tools\partitions") -Filter "boot_app0.bin" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($bootApp) {
     Copy-Item $bootApp.FullName (Join-Path $FwDir "boot_app0.bin") -Force
 }
