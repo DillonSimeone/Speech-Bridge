@@ -90,7 +90,7 @@ jobs:
           $hubInner = Join-Path $hubStage "esp32-mic-hub"
           New-Item -ItemType Directory -Force -Path $hubInner | Out-Null
           Copy-Item "esp32-mic-hub\target\release\esp32-mic-hub.exe" $hubInner
-          Copy-Item "esp32-mic-hub\SetUp.bat","esp32-mic-hub\build.bat" $hubInner
+          Copy-Item "esp32-mic-hub\SetUp.bat","esp32-mic-hub\setup_esp32.ps1","esp32-mic-hub\build.bat" $hubInner
           Copy-Item "esp32-mic-hub\firmware" (Join-Path $hubInner "firmware") -Recurse -Force
           Copy-Item "esp32-mic-hub\esp32c3_ble_mic" (Join-Path $hubInner "esp32c3_ble_mic") -Recurse -Force
           Compress-Archive -Path $hubInner -DestinationPath "ESP32-Mic-Hub.zip" -CompressionLevel Optimal

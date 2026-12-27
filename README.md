@@ -28,7 +28,7 @@ Visual soundwave voice-cloning tool for deaf makers: shows real-time **Loudness 
 - Connects up to 3 `C3-BLE-MIC` boards (ESP32-C3 + MAX4466 on `VCC->3.3V`, `GND->GPIO 4`, `OUT->GPIO 3`), decodes 4-bit IMA-ADPCM 16 kHz audio over BLE, and pipes frames over loopback UDP (`127.0.0.1:47100`) into Speech Bridge's multi-mic active-SNR switcher.
 - **`esp32-mic-hub/firmware/`**: Prebuilt `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, and `firmware.bin` for 1-click flashing directly inside `esp32-mic-hub.exe` (or from the website Web Serial flasher).
 - **`esp32-mic-hub/esp32c3_ble_mic/`**: Full PlatformIO firmware project (`espressif32@6.6.0` + `NimBLE-Arduino`).
-- **`esp32-mic-hub/SetUp.bat`**: Checks your PC for Python 3 / PlatformIO CLI, installs PlatformIO if missing, compiles `esp32c3_ble_mic/`, updates `firmware\`, and optionally flashes a plugged-in ESP32-C3.
+- **`esp32-mic-hub/SetUp.bat`** (`setup_esp32.ps1`): Checks your PC for Python 3 / PlatformIO CLI (ignoring empty Windows Store stubs), installs PlatformIO if missing, compiles `esp32c3_ble_mic/`, updates `firmware\`, and optionally flashes a plugged-in ESP32-C3.
 
 ### `rustyCaller/`
 Experimental local AI phone-call assistant UI and control server (`server.py`, `index.html`, `launch_rustyCaller.bat`).
@@ -37,6 +37,7 @@ Experimental local AI phone-call assistant UI and control server (`server.py`, `
 - `SPEECH_BRIDGE_CPU=1` : Force CPU instead of CUDA (useful if INT8 GPU is slower than CPU).
 - `SPEECH_BRIDGE_SPEAKER_THRESHOLD=0.40` : WeSpeaker cosine threshold (`0.40` default; raise if voices merge, lower if one voice splits into multiple speakers).
 - `SPEECH_BRIDGE_LAPTOP=1` : Disables Qwen2.5-1.5B LLM polish by default (including on preset switches) and defaults TTS to a fast Piper/WinRT voice instead of a cloned OpenVoice voice (also auto-enabled when CUDA is unavailable).
+- **High-DPI scaling:** Both `speech-bridge.exe` and `esp32-mic-hub.exe` now enable Windows GDI-scaled System DPI awareness (`DPI_AWARENESS_CONTEXT_UNAWARE_GDISCALED`) by default so the UI scales properly on 150%-250% laptop screens without needing manual Compatibility overrides.
 
 ## Quick Start
 1. Download and extract `SpeechBridge.zip`, then double-click `Setup.bat`.

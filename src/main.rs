@@ -12,7 +12,8 @@ use windows::Win32::System::JobObjects::{
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::Win32::UI::HiDpi::{
-    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_UNAWARE,
+    DPI_AWARENESS_CONTEXT_UNAWARE_GDISCALED,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DispatchMessageW, GetMessageW, LoadCursorW, RegisterClassW, SendMessageW,
@@ -48,7 +49,10 @@ unsafe fn attach_kill_on_close_job() -> Option<HANDLE> {
 fn main() {
     unsafe {
         let _job_guard = attach_kill_on_close_job();
-        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        // Use Windows GDI-scaled System DPI awareness so fixed-pixel GDI layouts scale cleanly on high-DPI laptops.
+        if SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE_GDISCALED).is_err() {
+            let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE);
+        }
         let _com = ComGuard::sta();
 
         let hinstance = GetModuleHandleW(None).unwrap_or_default();
