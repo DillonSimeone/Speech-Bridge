@@ -115,11 +115,12 @@ if (-not (Test-Path (Join-Path $PioDir "platformio.ini"))) {
     throw "Missing $PioDir\platformio.ini"
 }
 $BuildOutDir = Join-Path $PioDir ".pio\build\esp32c3"
-if ($PioDir.Length -gt 80) {
+if ($PioDir.Length -gt 75) {
     $BuildBase = Join-Path $env:TEMP "esp32c3_ble_mic_pio"
-    $env:PLATFORMIO_BUILD_DIR = $BuildBase
-    $BuildOutDir = Join-Path $BuildBase "esp32c3"
-    Write-Host "  [PATH] Long path detected; using short build dir $BuildBase" -ForegroundColor DarkGray
+    $env:PLATFORMIO_BUILD_DIR = Join-Path $BuildBase "build"
+    $env:PLATFORMIO_LIBDEPS_DIR = Join-Path $BuildBase "libdeps"
+    $BuildOutDir = Join-Path $env:PLATFORMIO_BUILD_DIR "esp32c3"
+    Write-Host "  [PATH] Long path detected; using short build/libdeps dir $BuildBase" -ForegroundColor DarkGray
 }
 Push-Location $PioDir
 try {
