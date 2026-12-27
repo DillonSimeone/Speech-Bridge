@@ -29,3 +29,15 @@ pub fn create_cyber_icon(size: i32) -> Option<HICON> {
         icon
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::generate_icon_bgra;
+
+    #[test]
+    fn icon_pixels_are_non_empty_with_alpha() {
+        let px = generate_icon_bgra(32, false);
+        assert_eq!(px.len(), 32 * 32 * 4);
+        assert!(px.chunks_exact(4).any(|c| c[3] == 255));
+    }
+}

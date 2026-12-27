@@ -91,6 +91,15 @@ fn rssi_to_distance(rssi: i16) -> (&'static str, usize) {
     }
 }
 
+fn load_app_icon() -> windows::Win32::UI::WindowsAndMessaging::HICON {
+    unsafe {
+        let hinst: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
+        LoadIconW(hinst, PCWSTR(1usize as *const u16))
+            .or_else(|_| LoadIconW(None, IDI_APPLICATION))
+            .unwrap_or_default()
+    }
+}
+
 fn add_tray_icon(hwnd: HWND) {
     let mut nid = NOTIFYICONDATAW::default();
     nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -98,7 +107,7 @@ fn add_tray_icon(hwnd: HWND) {
     nid.uID = 1;
     nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_TRAYICON;
-    nid.hIcon = unsafe { LoadIconW(None, IDI_APPLICATION).unwrap_or_default() };
+    nid.hIcon = load_app_icon();
     let tip = "ESP32-Mic Hub";
     for (i, ch) in tip.encode_utf16().take(127).enumerate() {
         nid.szTip[i] = ch;
@@ -824,6 +833,7 @@ pub fn run_ui(state: SharedHubState, start_minimized: bool) -> windows::core::Re
         let wc = WNDCLASSW {
             lpfnWndProc: Some(wnd_proc),
             hInstance: hinst,
+            hIcon: load_app_icon(),
             hCursor: LoadCursorW(None, IDC_ARROW)?,
             lpszClassName: PCWSTR(class_w.as_ptr()),
             ..Default::default()

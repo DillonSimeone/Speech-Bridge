@@ -35,6 +35,32 @@ jobs:
           cargo build --release --locked --manifest-path RustyVoiceCloner/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Verify embedded PE .rsrc icons in all executables
+        shell: pwsh
+        run: |
+          $exes = @(
+            "target\release\speech-bridge.exe",
+            "target\release\speech-bench.exe",
+            "esp32-mic-hub\target\release\esp32-mic-hub.exe",
+            "RustyVoiceCloner\target\release\RustyVoiceCloner.exe"
+          )
+          foreach ($exe in $exes) {
+            $bytes = [System.IO.File]::ReadAllBytes($exe)
+            $peOff = [BitConverter]::ToInt32($bytes, 0x3C)
+            $nSec  = [BitConverter]::ToUInt16($bytes, $peOff + 6)
+            $optSz = [BitConverter]::ToUInt16($bytes, $peOff + 20)
+            $secOff = $peOff + 24 + $optSz
+            $hasRsrc = $false
+            for ($i = 0; $i -lt $nSec; $i++) {
+              $o = $secOff + $i * 40
+              $name = [System.Text.Encoding]::ASCII.GetString($bytes, $o, 8).TrimEnd([char]0)
+              $vsize = [BitConverter]::ToUInt32($bytes, $o + 8)
+              if ($name -eq ".rsrc" -and $vsize -gt 0) { $hasRsrc = $true }
+            }
+            if (-not $hasRsrc) { throw "Missing embedded .rsrc icon section in $exe" }
+            Write-Host "[OK] Embedded .rsrc icon verified in $exe"
+          }
+
       - name: Package release ZIPs
         shell: pwsh
         run: |

@@ -4,6 +4,7 @@ mod audio;
 mod cards;
 mod cloner;
 mod dsp;
+mod icon_gen;
 mod piper_target;
 
 use audio::AudioCapture;
@@ -27,10 +28,16 @@ use std::thread;
 const GOOD_MATCH_THRESHOLD: f32 = 62.0;
 
 fn main() -> eframe::Result<()> {
+    let icon = egui::IconData {
+        rgba: icon_gen::generate_icon_rgba(32),
+        width: 32,
+        height: 32,
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1180.0, 820.0])
             .with_min_inner_size([920.0, 680.0])
+            .with_icon(icon)
             .with_title("RustyVoiceCloner — Visual Voice Mimicry Studio"),
         ..Default::default()
     };
