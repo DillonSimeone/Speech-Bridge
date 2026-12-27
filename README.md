@@ -4,8 +4,9 @@ Offline, low-latency, two-way Speech-to-Text (STT) and Text-to-Speech (TTS) desk
 
 - **Project page & downloads:** https://dillonsimeone.com/Projects/speechToText/
 - **Architecture notes:** https://dillonsimeone.com/Projects/speechToText/architecture.html
+- **Releases:** https://github.com/DillonSimeone/Speech-Bridge/releases/tag/latest (`SpeechBridge.zip`, `RustyVoiceCloner.zip`, `ESP32-Mic-Hub.zip`)
 
-## Files
+## Main App (`SpeechBridge.zip`)
 | File | What it does |
 |---|---|
 | `Setup.bat` (`setup.ps1`) | 1-click installer. Downloads pinned `sherpa-onnx v2.0.1`, CUDA 12 / cuDNN 9 DLLs, models (auto-picks INT8 on RTX 40xx), Qwen2.5-1.5B, and Piper voices. Creates a Desktop shortcut. |
@@ -15,9 +16,22 @@ Offline, low-latency, two-way Speech-to-Text (STT) and Text-to-Speech (TTS) desk
 | `Laptop.bat` | Launches `speech-bridge.exe` in lighter laptop defaults (`LLM: OFF`, fast Piper/WinRT voice instead of cloned OpenVoice). Pass `Laptop.bat cpu` to also force CPU mode. |
 | `Rebuild.bat` | Dev only (requires Rust). Compiles and replaces `speech-bridge.exe` and `speech-bench.exe` from source. |
 | `hotwords.txt` | Optional custom words/names (one per line) for biasing recognition. |
-| `esp32-mic-hub/` | Rust tray app (`esp32-mic-hub.exe`) that connects up to 3 `$4` ESP32-C3 BLE mics (`C3-BLE-MIC`) and streams 16 kHz PCM over UDP `:47100` into Speech Bridge. |
-| `RustyVoiceCloner/` | Visual soundwave voice-cloning app (`RustyVoiceCloner.exe` + `openvoice_worker/` for OpenVoice v2 timbre extraction). |
-| `rustyCaller/` | Experimental local AI phone-call assistant UI & server (`server.py` + `index.html`). |
+
+## Companion Apps & Firmware
+### `RustyVoiceCloner/` (`RustyVoiceCloner.zip`)
+Visual soundwave voice-cloning tool for deaf makers: shows real-time **Loudness Envelope**, **Pitch (F0)**, and **24-Band Vowel Spectrum** targets so you can match 9 short vowel/hum sounds by eye, then extracts your vocal timbre (`.pth`) with OpenVoice v2 for Speech Bridge's cloned voices.
+- Run `RustyVoiceCloner\openvoice_worker\Setup.bat` to create the isolated Python + PyTorch CUDA environment and fetch OpenVoice v2 checkpoints (~200 MB).
+- Place the `RustyVoiceCloner\` folder next to `speech-bridge.exe` (or inside it).
+
+### `esp32-mic-hub/` (`ESP32-Mic-Hub.zip`)
+~$4 wireless table-mic hub (`esp32-mic-hub.exe`) + ESP32-C3 SuperMini BLE firmware (`esp32c3_ble_mic/`).
+- Connects up to 3 `C3-BLE-MIC` boards (ESP32-C3 + MAX4466 on `VCC->3.3V`, `GND->GPIO 4`, `OUT->GPIO 3`), decodes 4-bit IMA-ADPCM 16 kHz audio over BLE, and pipes frames over loopback UDP (`127.0.0.1:47100`) into Speech Bridge's multi-mic active-SNR switcher.
+- **`esp32-mic-hub/firmware/`**: Prebuilt `bootloader.bin`, `partitions.bin`, `boot_app0.bin`, and `firmware.bin` for 1-click flashing directly inside `esp32-mic-hub.exe` (or from the website Web Serial flasher).
+- **`esp32-mic-hub/esp32c3_ble_mic/`**: Full PlatformIO firmware project (`espressif32@6.6.0` + `NimBLE-Arduino`).
+- **`esp32-mic-hub/SetUp.bat`**: Checks your PC for Python 3 / PlatformIO CLI, installs PlatformIO if missing, compiles `esp32c3_ble_mic/`, updates `firmware\`, and optionally flashes a plugged-in ESP32-C3.
+
+### `rustyCaller/`
+Experimental local AI phone-call assistant UI and control server (`server.py`, `index.html`, `launch_rustyCaller.bat`).
 
 ## Environment Options
 - `SPEECH_BRIDGE_CPU=1` : Force CPU instead of CUDA (useful if INT8 GPU is slower than CPU).
@@ -25,6 +39,6 @@ Offline, low-latency, two-way Speech-to-Text (STT) and Text-to-Speech (TTS) desk
 - `SPEECH_BRIDGE_LAPTOP=1` : Disables Qwen2.5-1.5B LLM polish by default (including on preset switches) and defaults TTS to a fast Piper/WinRT voice instead of a cloned OpenVoice voice (also auto-enabled when CUDA is unavailable).
 
 ## Quick Start
-1. Extract the zip and double-click `Setup.bat`.
+1. Download and extract `SpeechBridge.zip`, then double-click `Setup.bat`.
 2. Double-click `speech-bridge.exe` (or run `speech-bench.exe` first to find the best settings for your PC, then launch `speech-bridge-best.bat`).
 3. If something breaks, send `benchmark_report.html`.

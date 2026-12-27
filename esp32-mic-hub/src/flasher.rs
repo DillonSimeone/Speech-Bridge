@@ -10,10 +10,48 @@ use windows::Win32::System::Registry::{
 
 use crate::state::SharedHubState;
 
-const PIO_PROJECT_DIR: &str =
-    r"C:\Users\Dillo\OneDrive\Desktop\Github\Website\public\ESP32Codes\PlatformIO\02_Audio_Haptics\esp32c3_ble_mic";
-const PIO_PYTHON: &str = r"C:\Users\Dillo\.platformio\penv\Scripts\python.exe";
-const PIO_ESPTOOL: &str = r"C:\Users\Dillo\.platformio\packages\tool-esptoolpy\esptool.py";
+fn find_asset_dir(candidates: &[&str]) -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            for rel in candidates {
+                let p = dir.join(rel);
+                if p.is_dir() {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for rel in candidates {
+            let p = cwd.join(rel);
+            if p.is_dir() {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+fn find_pio_tools() -> Option<(PathBuf, PathBuf)> {
+    let profile = std::env::var_os("USERPROFILE").map(PathBuf::from)?;
+    let penv_py = profile.join(r".platformio\penv\Scripts\python.exe");
+    let esptool_py = profile.join(r".platformio\packages\tool-esptoolpy\esptool.py");
+    if penv_py.is_file() && esptool_py.is_file() {
+        Some((penv_py, esptool_py))
+    } else {
+        None
+    }
+}
+
+fn find_pio_exe() -> PathBuf {
+    if let Some(profile) = std::env::var_os("USERPROFILE").map(PathBuf::from) {
+        let p = profile.join(r".platformio\penv\Scripts\pio.exe");
+        if p.is_file() {
+            return p;
+        }
+    }
+    PathBuf::from("pio")
+}
 
 fn find_com_ports() -> Vec<String> {
     let mut ports = Vec::new();
@@ -127,53 +165,81 @@ pub fn start_flash_async(state: &SharedHubState) {
             guard.flash_status = format!("FLASHING {port}...");
         }
 
-        let build_dir = PathBuf::from(PIO_PROJECT_DIR).join(r".pio\build\esp32c3");
-        let bootloader = build_dir.join("bootloader.bin");
-        let partitions = build_dir.join("partitions.bin");
-        let firmware = build_dir.join("firmware.bin");
+        let pio_dir = find_asset_dir(&["esp32c3_ble_mic", r"esp32-mic-hub\esp32c3_ble_mic"]);
+        let fw_dir = find_asset_dir(&["firmware", r"esp32-mic-hub\firmware"])
+            .or_else(|| pio_dir.as_ref().map(|d| d.join(r".pio\build\esp32c3")));
 
-        let ok = if bootloader.exists()
-            && partitions.exists()
-            && firmware.exists()
-            && PathBuf::from(PIO_PYTHON).exists()
-            && PathBuf::from(PIO_ESPTOOL).exists()
-        {
-            let res = Command::new(PIO_PYTHON)
-                .args([
-                    PIO_ESPTOOL,
-                    "--chip",
-                    "esp32c3",
-                    "--port",
-                    &port,
-                    "--baud",
-                    "460800",
-                    "--before",
-                    "default_reset",
-                    "--after",
-                    "hard_reset",
-                    "write_flash",
-                    "-z",
-                    "--flash_mode",
-                    "dio",
-                    "--flash_freq",
-                    "80m",
-                    "--flash_size",
-                    "4MB",
-                    "0x0000",
-                    bootloader.to_str().unwrap_or_default(),
-                    "0x8000",
-                    partitions.to_str().unwrap_or_default(),
-                    "0x10000",
-                    firmware.to_str().unwrap_or_default(),
-                ])
-                .output();
-            matches!(res, Ok(o) if o.status.success())
+        let ok = if let Some(ref bdir) = fw_dir {
+            let bootloader = bdir.join("bootloader.bin");
+            let partitions = bdir.join("partitions.bin");
+            let boot_app0 = bdir.join("boot_app0.bin");
+            let firmware = bdir.join("firmware.bin");
+
+            if bootloader.is_file() && partitions.is_file() && firmware.is_file() {
+                let mut flash_args: Vec<String> = vec![
+                    "--chip".into(),
+                    "esp32c3".into(),
+                    "--port".into(),
+                    port.clone(),
+                    "--baud".into(),
+                    "460800".into(),
+                    "--before".into(),
+                    "default_reset".into(),
+                    "--after".into(),
+                    "hard_reset".into(),
+                    "write_flash".into(),
+                    "-z".into(),
+                    "--flash_mode".into(),
+                    "dio".into(),
+                    "--flash_freq".into(),
+                    "80m".into(),
+                    "--flash_size".into(),
+                    "4MB".into(),
+                    "0x0000".into(),
+                    bootloader.to_string_lossy().into_owned(),
+                    "0x8000".into(),
+                    partitions.to_string_lossy().into_owned(),
+                ];
+                if boot_app0.is_file() {
+                    flash_args.push("0xe000".into());
+                    flash_args.push(boot_app0.to_string_lossy().into_owned());
+                }
+                flash_args.push("0x10000".into());
+                flash_args.push(firmware.to_string_lossy().into_owned());
+
+                if let Some((py, esptool)) = find_pio_tools() {
+                    let res = Command::new(py)
+                        .arg(esptool)
+                        .args(&flash_args)
+                        .output();
+                    matches!(res, Ok(o) if o.status.success())
+                } else {
+                    let res = Command::new("esptool").args(&flash_args).output();
+                    if matches!(res, Ok(ref o) if o.status.success()) {
+                        true
+                    } else if let Some(ref pdir) = pio_dir {
+                        let pio = find_pio_exe();
+                        let r2 = Command::new(pio)
+                            .args(["run", "-t", "upload", "--upload-port", &port])
+                            .current_dir(pdir)
+                            .output();
+                        matches!(r2, Ok(o) if o.status.success())
+                    } else {
+                        false
+                    }
+                }
+            } else if let Some(ref pdir) = pio_dir {
+                let pio = find_pio_exe();
+                let res = Command::new(pio)
+                    .args(["run", "-t", "upload", "--upload-port", &port])
+                    .current_dir(pdir)
+                    .output();
+                matches!(res, Ok(o) if o.status.success())
+            } else {
+                false
+            }
         } else {
-            let res = Command::new("pio")
-                .args(["run", "-t", "upload", "--upload-port", &port])
-                .current_dir(PIO_PROJECT_DIR)
-                .output();
-            matches!(res, Ok(o) if o.status.success())
+            false
         };
 
         let mut guard = state_bg.lock().unwrap();

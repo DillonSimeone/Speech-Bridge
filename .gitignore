@@ -13,6 +13,7 @@ target/
 RustyVoiceCloner/openvoice_worker/.venv/
 RustyVoiceCloner/openvoice_worker/checkpoints_v2/
 *.bin
+!esp32-mic-hub/firmware/*.bin
 *.onnx
 *.onnx.json
 *.dll
@@ -23,3 +24,4 @@ RustyVoiceCloner/openvoice_worker/checkpoints_v2/
 benchmark_report*.html
 speech-bridge-best.bat
 GEMINI.md
+esp32-mic-hub/esp32c3_ble_mic/.pio/

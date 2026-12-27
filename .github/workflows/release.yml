@@ -35,18 +35,19 @@ jobs:
           cargo build --release --locked --manifest-path RustyVoiceCloner/Cargo.toml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package SpeechBridge.zip and RustyVoiceCloner.zip
+      - name: Package release ZIPs
         shell: pwsh
         run: |
+          # 1. SpeechBridge.zip
           $stage = Join-Path $env:RUNNER_TEMP "sb_stage"
           $inner = Join-Path $stage "speech-bridge"
           New-Item -ItemType Directory -Force -Path $inner | Out-Null
           Copy-Item "target\release\speech-bridge.exe" $inner
           Copy-Item "target\release\speech-bench.exe" $inner
-          Copy-Item "esp32-mic-hub\target\release\esp32-mic-hub.exe" $inner
           Copy-Item "Setup.bat","setup.ps1","hotwords.txt","README.md" $inner
           Compress-Archive -Path $inner -DestinationPath "SpeechBridge.zip" -CompressionLevel Optimal
 
+          # 2. RustyVoiceCloner.zip
           $rvcStage = Join-Path $env:RUNNER_TEMP "rvc_stage"
           $rvcInner = Join-Path $rvcStage "RustyVoiceCloner"
           $ovInner  = Join-Path $rvcInner "openvoice_worker"
@@ -58,7 +59,17 @@ jobs:
           }
           Compress-Archive -Path $rvcInner -DestinationPath "RustyVoiceCloner.zip" -CompressionLevel Optimal
 
-          Get-Item "SpeechBridge.zip","RustyVoiceCloner.zip" | Select-Object Name, Length
+          # 3. ESP32-Mic-Hub.zip (tray hub + prebuilt firmware + PlatformIO project + SetUp.bat)
+          $hubStage = Join-Path $env:RUNNER_TEMP "hub_stage"
+          $hubInner = Join-Path $hubStage "esp32-mic-hub"
+          New-Item -ItemType Directory -Force -Path $hubInner | Out-Null
+          Copy-Item "esp32-mic-hub\target\release\esp32-mic-hub.exe" $hubInner
+          Copy-Item "esp32-mic-hub\SetUp.bat","esp32-mic-hub\build.bat" $hubInner
+          Copy-Item "esp32-mic-hub\firmware" (Join-Path $hubInner "firmware") -Recurse -Force
+          Copy-Item "esp32-mic-hub\esp32c3_ble_mic" (Join-Path $hubInner "esp32c3_ble_mic") -Recurse -Force
+          Compress-Archive -Path $hubInner -DestinationPath "ESP32-Mic-Hub.zip" -CompressionLevel Optimal
+
+          Get-Item "SpeechBridge.zip","RustyVoiceCloner.zip","ESP32-Mic-Hub.zip" | Select-Object Name, Length
 
       - name: Collect recent commit notes
         id: notes
@@ -91,4 +102,5 @@ jobs:
           files: |
             SpeechBridge.zip
             RustyVoiceCloner.zip
+            ESP32-Mic-Hub.zip
           make_latest: "true"
