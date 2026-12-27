@@ -15,6 +15,9 @@ Offline, low-latency, two-way Speech-to-Text (STT) and Text-to-Speech (TTS) desk
 | `Laptop.bat` | Launches `speech-bridge.exe` in lighter laptop defaults (`LLM: OFF`, fast Piper/WinRT voice instead of cloned OpenVoice). Pass `Laptop.bat cpu` to also force CPU mode. |
 | `Rebuild.bat` | Dev only (requires Rust). Compiles and replaces `speech-bridge.exe` and `speech-bench.exe` from source. |
 | `hotwords.txt` | Optional custom words/names (one per line) for biasing recognition. |
+| `esp32-mic-hub/` | Rust tray app (`esp32-mic-hub.exe`) that connects up to 3 `$4` ESP32-C3 BLE mics (`C3-BLE-MIC`) and streams 16 kHz PCM over UDP `:47100` into Speech Bridge. |
+| `RustyVoiceCloner/` | Visual soundwave voice-cloning app (`RustyVoiceCloner.exe` + `openvoice_worker/` for OpenVoice v2 timbre extraction). |
+| `rustyCaller/` | Experimental local AI phone-call assistant UI & server (`server.py` + `index.html`). |
 
 ## Environment Options
 - `SPEECH_BRIDGE_CPU=1` : Force CPU instead of CUDA (useful if INT8 GPU is slower than CPU).

@@ -278,6 +278,7 @@ foreach ($pv in $PiperVoices) {
 Write-Host "`n[6/7] Setting up OpenVoice v2 Timbre Worker (for Cloned Voices)..." -ForegroundColor Green
 $OpenVoiceCandidates = @(
     (Join-Path $Root "openvoice_worker"),
+    (Join-Path $Root "RustyVoiceCloner\openvoice_worker"),
     (Join-Path (Split-Path -Parent $Root) "RustyVoiceCloner\openvoice_worker")
 )
 $OpenVoiceDir = $OpenVoiceCandidates | Where-Object { Test-Path (Join-Path $_ "worker.py") } | Select-Object -First 1

@@ -26,9 +26,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build release binaries
-        run: cargo build --release --locked --bins
+        shell: pwsh
+        run: |
+          cargo build --release --locked --bins
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path esp32-mic-hub/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked --manifest-path RustyVoiceCloner/Cargo.toml
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package SpeechBridge.zip
+      - name: Package SpeechBridge.zip and RustyVoiceCloner.zip
         shell: pwsh
         run: |
           $stage = Join-Path $env:RUNNER_TEMP "sb_stage"
@@ -36,9 +43,22 @@ jobs:
           New-Item -ItemType Directory -Force -Path $inner | Out-Null
           Copy-Item "target\release\speech-bridge.exe" $inner
           Copy-Item "target\release\speech-bench.exe" $inner
+          Copy-Item "esp32-mic-hub\target\release\esp32-mic-hub.exe" $inner
           Copy-Item "Setup.bat","setup.ps1","hotwords.txt","README.md" $inner
           Compress-Archive -Path $inner -DestinationPath "SpeechBridge.zip" -CompressionLevel Optimal
-          Get-Item "SpeechBridge.zip" | Select-Object Name, Length
+
+          $rvcStage = Join-Path $env:RUNNER_TEMP "rvc_stage"
+          $rvcInner = Join-Path $rvcStage "RustyVoiceCloner"
+          $ovInner  = Join-Path $rvcInner "openvoice_worker"
+          New-Item -ItemType Directory -Force -Path $ovInner | Out-Null
+          Copy-Item "RustyVoiceCloner\target\release\RustyVoiceCloner.exe" $rvcInner
+          Copy-Item "RustyVoiceCloner\openvoice_worker\Setup.bat","RustyVoiceCloner\openvoice_worker\Setup.ps1","RustyVoiceCloner\openvoice_worker\worker.py" $ovInner
+          if (Test-Path "RustyVoiceCloner\openvoice_worker\src_se_cache") {
+            Copy-Item "RustyVoiceCloner\openvoice_worker\src_se_cache" (Join-Path $ovInner "src_se_cache") -Recurse -Force
+          }
+          Compress-Archive -Path $rvcInner -DestinationPath "RustyVoiceCloner.zip" -CompressionLevel Optimal
+
+          Get-Item "SpeechBridge.zip","RustyVoiceCloner.zip" | Select-Object Name, Length
 
       - name: Collect recent commit notes
         id: notes
@@ -68,5 +88,7 @@ jobs:
           tag_name: ${{ steps.tag.outputs.name }}
           name: ${{ steps.tag.outputs.title }}
           body: ${{ steps.notes.outputs.body }}
-          files: SpeechBridge.zip
+          files: |
+            SpeechBridge.zip
+            RustyVoiceCloner.zip
           make_latest: "true"

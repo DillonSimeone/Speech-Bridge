@@ -7,6 +7,11 @@ models/
 bench_data/
 transcripts/
 target/
+**/target/
+**/__pycache__/
+*.pyc
+RustyVoiceCloner/openvoice_worker/.venv/
+RustyVoiceCloner/openvoice_worker/checkpoints_v2/
 *.bin
 *.onnx
 *.onnx.json
@@ -15,6 +20,6 @@ target/
 *.tar.bz2
 *.zip
 *.exe
-benchmark_report.html
+benchmark_report*.html
 speech-bridge-best.bat
 GEMINI.md
