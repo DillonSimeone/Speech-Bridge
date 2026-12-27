@@ -114,6 +114,13 @@ Write-Host "[3/4] Building esp32c3_ble_mic firmware (auto-fetches espressif32 + 
 if (-not (Test-Path (Join-Path $PioDir "platformio.ini"))) {
     throw "Missing $PioDir\platformio.ini"
 }
+$BuildOutDir = Join-Path $PioDir ".pio\build\esp32c3"
+if ($PioDir.Length -gt 80) {
+    $BuildBase = Join-Path $env:TEMP "esp32c3_ble_mic_pio"
+    $env:PLATFORMIO_BUILD_DIR = $BuildBase
+    $BuildOutDir = Join-Path $BuildBase "esp32c3"
+    Write-Host "  [PATH] Long path detected; using short build dir $BuildBase" -ForegroundColor DarkGray
+}
 Push-Location $PioDir
 try {
     & $pioPath run
@@ -126,9 +133,8 @@ try {
 
 Write-Host "[4/4] Updating firmware\ binaries..." -ForegroundColor Green
 New-Item -ItemType Directory -Force -Path $FwDir | Out-Null
-$BuildDir = Join-Path $PioDir ".pio\build\esp32c3"
 foreach ($bin in @("bootloader.bin", "partitions.bin", "firmware.bin")) {
-    $srcBin = Join-Path $BuildDir $bin
+    $srcBin = Join-Path $BuildOutDir $bin
     if (Test-Path $srcBin) {
         Copy-Item $srcBin (Join-Path $FwDir $bin) -Force
     }
