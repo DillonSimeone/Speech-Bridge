@@ -903,7 +903,10 @@ fn main() {
                             None => &mut legacy_vad,
                         };
 
-                        let is_fast_cpu = report_mode && !exhaustive && prov_label == "CPU";
+                        // For INT8 models, CPU is often faster than CUDA, so run the full fast
+                        // matrix for OFF/GTCRN on CPU instead of a 3-trial probe.
+                        let is_int8 = eng_name.contains("INT8");
+                        let is_fast_cpu = report_mode && !exhaustive && prov_label == "CPU" && !is_int8;
 
                         if engine_enabled(&args, "parakeet") {
                             run_matrix(

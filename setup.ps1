@@ -58,7 +58,9 @@ if ($NeedSherpa) {
         throw "Windows tar.exe was not found on PATH (required to extract $SherpaAssetName)."
     }
     Write-Host "  [INFO] Pinned sherpa-onnx release $SherpaVersion ($SherpaAssetName)" -ForegroundColor DarkGray
-    $sherpaTar = Join-Path $Tmp "sherpa-onnx-cuda.tar.bz2"
+    $staleSherpaTar = Join-Path $Tmp "sherpa-onnx-cuda.tar.bz2"
+    if (Test-Path $staleSherpaTar) { Remove-Item -Force $staleSherpaTar }
+    $sherpaTar = Join-Path $Tmp $SherpaAssetName
     Get-ResumableFile $SherpaUrl $sherpaTar "sherpa-onnx $SherpaVersion CUDA 12 / cuDNN 9 runtime" 1000000
     $extractDir = Join-Path $Tmp "sherpa_extract"
     if (Test-Path $extractDir) { Remove-Item -Recurse -Force $extractDir }
@@ -200,8 +202,8 @@ if (-not (Test-Path (Join-Path $LlamaDir "llama-server.exe"))) {
     if (-not $asset) {
         throw "Could not find a llama.cpp CUDA 12.4 win-x64 release asset on GitHub."
     }
-    $lzip = Join-Path $Tmp "llama-cuda.zip"
-    Get-ResumableFile $asset.browser_download_url $lzip "llama.cpp CUDA 12.4"
+    $lzip = Join-Path $Tmp $asset.name
+    Get-ResumableFile $asset.browser_download_url $lzip "llama.cpp CUDA 12.4 ($($r.tag_name))" 1000000
     New-Item -ItemType Directory -Force -Path $LlamaDir | Out-Null
     Expand-Archive -Path $lzip -DestinationPath $LlamaDir -Force
     if (-not (Test-Path (Join-Path $LlamaDir "llama-server.exe"))) {
@@ -222,8 +224,8 @@ if (-not ((Test-Path $PiperExeA) -or (Test-Path $PiperExeB))) {
     if (-not $pAsset) {
         throw "Could not find piper_windows_amd64.zip in rhasspy/piper releases."
     }
-    $pzip = Join-Path $Tmp "piper_windows_amd64.zip"
-    Get-ResumableFile $pAsset.browser_download_url $pzip "Piper TTS ($($pRel.tag_name))"
+    $pzip = Join-Path $Tmp $pAsset.name
+    Get-ResumableFile $pAsset.browser_download_url $pzip "Piper TTS ($($pRel.tag_name))" 1000000
     New-Item -ItemType Directory -Force -Path $PiperDir | Out-Null
     Expand-Archive -Path $pzip -DestinationPath $PiperDir -Force
     if (-not ((Test-Path $PiperExeA) -or (Test-Path $PiperExeB))) {
