@@ -17,3 +17,4 @@ target/
 *.exe
 benchmark_report.html
 speech-bridge-best.bat
+GEMINI.md
