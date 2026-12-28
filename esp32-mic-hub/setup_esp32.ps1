@@ -64,11 +64,21 @@ if (-not $pioPath) {
     if (-not $pyCmd) {
         Write-Host "  [INFO] Python 3 not found. Checking winget..." -ForegroundColor Yellow
         $wg = Get-Command winget -ErrorAction SilentlyContinue
-        if (-not $wg) {
-            throw "Python 3 and winget were not found. Install Python 3.11+ from https://python.org and re-run SetUp.bat."
+        if ($wg) {
+            Write-Host "  [GET ] Installing Python 3.11 via winget..." -ForegroundColor Cyan
+            & winget install -e --id Python.Python.3.11 --accept-package-agreements --accept-source-agreements
+        } else {
+            Write-Host "  [WARN] winget not found. Downloading official Python 3.11.9 installer..." -ForegroundColor Yellow
+            $pyInst = Join-Path $env:TEMP "python-3.11.9-amd64.exe"
+            & curl.exe -L --retry 5 --fail -o $pyInst "https://www.python.org/ftp/python/3.11.9/python-3.11.9-amd64.exe"
+            if ($LASTEXITCODE -ne 0) {
+                throw "Failed downloading Python 3.11.9 installer. Install Python 3.11+ from https://python.org and re-run SetUp.bat."
+            }
+            $pyProc = Start-Process -FilePath $pyInst -ArgumentList "/quiet", "InstallAllUsers=0", "PrependPath=1", "Include_test=0" -Wait -PassThru
+            if ($pyProc.ExitCode -ne 0) {
+                throw "Python 3.11.9 installer failed (exit $($pyProc.ExitCode)). Install Python 3.11+ from https://python.org and re-run SetUp.bat."
+            }
         }
-        Write-Host "  [GET ] Installing Python 3.11 via winget..." -ForegroundColor Cyan
-        & winget install -e --id Python.Python.3.11 --accept-package-agreements --accept-source-agreements
         $env:PATH = ([Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User"))
         $pyCmd = Find-RealPython3
         if (-not $pyCmd) {
@@ -138,6 +148,8 @@ foreach ($bin in @("bootloader.bin", "partitions.bin", "firmware.bin")) {
     $srcBin = Join-Path $BuildOutDir $bin
     if (Test-Path $srcBin) {
         Copy-Item $srcBin (Join-Path $FwDir $bin) -Force
+    } else {
+        Write-Host "  [WARN] Expected firmware artifact missing: $srcBin" -ForegroundColor Yellow
     }
 }
 $bootApp = Get-ChildItem (Join-Path $PioHome "packages\framework-arduinoespressif32*\tools\partitions") -Filter "boot_app0.bin" -ErrorAction SilentlyContinue | Select-Object -First 1

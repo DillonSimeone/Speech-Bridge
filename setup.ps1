@@ -27,7 +27,52 @@ function Get-ResumableFile {
     }
 }
 
-Write-Host "`n[1/7] Downloading Portable CUDA Speech Runtime (sherpa-onnx + NVIDIA CUDA 12 / cuDNN 9 DLLs)..." -ForegroundColor Green
+Write-Host "`n[0/7] Checking prerequisites (Visual C++ Redistributable & GPU detection)..." -ForegroundColor Green
+$Sys32 = Join-Path $env:SystemRoot "System32"
+$MissingVc = @("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "msvcp140_1.dll") | Where-Object {
+    -not (Test-Path (Join-Path $Sys32 $_))
+}
+if ($MissingVc) {
+    Write-Host "  [WARN] Missing Microsoft Visual C++ runtime DLL(s): $($MissingVc -join ', ')" -ForegroundColor Yellow
+    Write-Host "  [GET ] Downloading Visual C++ 2015-2022 Redistributable (x64)..." -ForegroundColor Cyan
+    $vcExe = Join-Path $Tmp "vc_redist.x64.exe"
+    Get-ResumableFile "https://aka.ms/vs/17/release/vc_redist.x64.exe" $vcExe "VC++ 2015-2022 Redistributable (x64)" 5000000
+    Write-Host "  [RUN ] Installing VC++ Redistributable (approve UAC prompt if shown)..." -ForegroundColor Cyan
+    $vcProc = Start-Process -FilePath $vcExe -ArgumentList "/install", "/quiet", "/norestart" -Verb RunAs -Wait -PassThru
+    if ($vcProc.ExitCode -eq 0 -or $vcProc.ExitCode -eq 3010) {
+        Write-Host "  [OK  ] VC++ Redistributable installed (exit $($vcProc.ExitCode))." -ForegroundColor Green
+        if ($vcProc.ExitCode -eq 3010) {
+            Write-Host "  [INFO] A reboot may be required to finish registering VC++ runtime DLLs." -ForegroundColor Yellow
+        }
+    } else {
+        throw "VC++ 2015-2022 Redistributable install failed (exit $($vcProc.ExitCode)). Install manually from https://aka.ms/vs/17/release/vc_redist.x64.exe and re-run Setup.bat."
+    }
+} else {
+    Write-Host "  [SKIP] Visual C++ 2015-2022 x64 runtime (already present)" -ForegroundColor DarkGray
+}
+
+$GpuNames = @()
+try {
+    $GpuNames += @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+} catch {}
+if (-not $GpuNames -or ($GpuNames -join " ") -notmatch "NVIDIA") {
+    $nvsmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+    if ($nvsmi) {
+        try {
+            $GpuNames += @(& nvidia-smi --query-gpu=name --format=csv,noheader 2>$null)
+        } catch {}
+    }
+}
+$HasNvidia = [bool]($GpuNames | Where-Object { $_ -match "NVIDIA" })
+$IsRtx40 = [bool]($GpuNames | Where-Object { $_ -match "RTX\s*40\d{2}" })
+$ForceCuda = ($env:SPEECH_BRIDGE_FORCE_CUDA -eq "1")
+$InstallCuda = $HasNvidia -or $ForceCuda
+if (-not $HasNvidia -and -not $ForceCuda) {
+    Write-Host "  [WARN] No NVIDIA GPU detected. Skipping optional CUDA 12 / cuDNN 9 DLLs and CUDA LLM (~3.5 GB)." -ForegroundColor Yellow
+    Write-Host "         Speech Bridge will run in CPU mode (Parakeet + Piper). Set SPEECH_BRIDGE_FORCE_CUDA=1 to override." -ForegroundColor DarkYellow
+}
+
+Write-Host "`n[1/7] Downloading Speech Runtime (sherpa-onnx$(if ($InstallCuda) { ' + NVIDIA CUDA 12 / cuDNN 9 DLLs' } else { ' CPU' }))..." -ForegroundColor Green
 $SherpaLib = Join-Path $Root "runtime\sherpa-cuda\lib"
 New-Item -ItemType Directory -Force -Path $SherpaLib | Out-Null
 
@@ -77,69 +122,58 @@ if ($NeedSherpa) {
 }
 
 # Portable NVIDIA CUDA 12 / cuDNN 9 DLLs (extracted from official PyPI win_amd64 wheels, no CUDA Toolkit install needed)
-$CudaWheels = @(
-    @{ Name = "cudart"; Pkg = "nvidia-cuda-runtime-cu12"; Check = "cudart64_12.dll" },
-    @{ Name = "cublas"; Pkg = "nvidia-cublas-cu12";       Check = "cublas64_12.dll" },
-    @{ Name = "cufft";  Pkg = "nvidia-cufft-cu12";        Check = "cufft64_11.dll" },
-    @{ Name = "cudnn";  Pkg = "nvidia-cudnn-cu12";        Check = "cudnn64_9.dll" },
-    @{ Name = "nvrtc";  Pkg = "nvidia-cuda-nvrtc-cu12";   Check = "nvrtc64_120_0.dll" }
-)
-foreach ($w in $CudaWheels) {
-    if (Test-Path (Join-Path $SherpaLib $w.Check)) {
-        Write-Host "  [SKIP] NVIDIA $($w.Name) DLLs (already present)" -ForegroundColor DarkGray
-        continue
-    }
-    Write-Host "  [GET ] NVIDIA $($w.Name) portable DLLs from PyPI..." -ForegroundColor Cyan
-    $meta = Invoke-RestMethod "https://pypi.org/pypi/$($w.Pkg)/json"
-    $whl = $meta.urls | Where-Object { $_.filename -like "*win_amd64.whl" } | Select-Object -First 1
-    if (-not $whl -and $meta.releases) {
-        $sortedReleases = $meta.releases.PSObject.Properties | Sort-Object -Descending -Property {
-            $parts = @($_.Name -split '[^0-9]+' | Where-Object { $_ -ne '' } | ForEach-Object { [int]$_ })
-            while ($parts.Count -lt 4) { $parts += 0 }
-            "{0:D6}.{1:D6}.{2:D6}.{3:D6}" -f $parts[0], $parts[1], $parts[2], $parts[3]
+if ($InstallCuda) {
+    $CudaWheels = @(
+        @{ Name = "cudart"; Pkg = "nvidia-cuda-runtime-cu12"; Check = "cudart64_12.dll" },
+        @{ Name = "cublas"; Pkg = "nvidia-cublas-cu12";       Check = "cublas64_12.dll" },
+        @{ Name = "cufft";  Pkg = "nvidia-cufft-cu12";        Check = "cufft64_11.dll" },
+        @{ Name = "cudnn";  Pkg = "nvidia-cudnn-cu12";        Check = "cudnn64_9.dll" },
+        @{ Name = "nvrtc";  Pkg = "nvidia-cuda-nvrtc-cu12";   Check = "nvrtc64_120_0.dll" }
+    )
+    foreach ($w in $CudaWheels) {
+        if (Test-Path (Join-Path $SherpaLib $w.Check)) {
+            Write-Host "  [SKIP] NVIDIA $($w.Name) DLLs (already present)" -ForegroundColor DarkGray
+            continue
         }
-        foreach ($relProp in $sortedReleases) {
-            $hit = $relProp.Value | Where-Object { $_.filename -like "*win_amd64.whl" -and -not $_.yanked } | Select-Object -First 1
-            if ($hit) {
-                $whl = $hit
-                Write-Host "  [INFO] Using PyPI $($w.Pkg) $($relProp.Name) (latest Windows wheel)" -ForegroundColor DarkGray
-                break
+        Write-Host "  [GET ] NVIDIA $($w.Name) portable DLLs from PyPI..." -ForegroundColor Cyan
+        $meta = Invoke-RestMethod "https://pypi.org/pypi/$($w.Pkg)/json"
+        $whl = $meta.urls | Where-Object { $_.filename -like "*win_amd64.whl" } | Select-Object -First 1
+        if (-not $whl -and $meta.releases) {
+            $sortedReleases = $meta.releases.PSObject.Properties | Sort-Object -Descending -Property {
+                $parts = @($_.Name -split '[^0-9]+' | Where-Object { $_ -ne '' } | ForEach-Object { [int]$_ })
+                while ($parts.Count -lt 4) { $parts += 0 }
+                "{0:D6}.{1:D6}.{2:D6}.{3:D6}" -f $parts[0], $parts[1], $parts[2], $parts[3]
+            }
+            foreach ($relProp in $sortedReleases) {
+                $hit = $relProp.Value | Where-Object { $_.filename -like "*win_amd64.whl" -and -not $_.yanked } | Select-Object -First 1
+                if ($hit) {
+                    $whl = $hit
+                    Write-Host "  [INFO] Using PyPI $($w.Pkg) $($relProp.Name) (latest Windows wheel)" -ForegroundColor DarkGray
+                    break
+                }
             }
         }
+        if (-not $whl) {
+            throw "Could not find a win_amd64 wheel on PyPI for $($w.Pkg)."
+        }
+        # Remove any stale unversioned cache from older installers and cache by exact wheel filename.
+        $staleWhl = Join-Path $Tmp "$($w.Name).zip"
+        if (Test-Path $staleWhl) { Remove-Item -Force $staleWhl }
+        $whlPath = Join-Path $Tmp ($whl.filename -replace '\.whl$', '.zip')
+        Get-ResumableFile $whl.url $whlPath "PyPI $($w.Pkg) ($($whl.filename))"
+        $whlDir = Join-Path $Tmp "whl_$($w.Name)"
+        if (Test-Path $whlDir) { Remove-Item -Recurse -Force $whlDir }
+        Expand-Archive -Path $whlPath -DestinationPath $whlDir -Force
+        Get-ChildItem -Path $whlDir -Recurse -Filter "*.dll" | Copy-Item -Destination $SherpaLib -Force
+        if (-not (Test-Path (Join-Path $SherpaLib $w.Check))) {
+            throw "Expected DLL $($w.Check) not found after extracting $($whl.filename)"
+        }
     }
-    if (-not $whl) {
-        throw "Could not find a win_amd64 wheel on PyPI for $($w.Pkg)."
-    }
-    $whlPath = Join-Path $Tmp "$($w.Name).zip"
-    Get-ResumableFile $whl.url $whlPath "PyPI $($w.Pkg)"
-    $whlDir = Join-Path $Tmp "whl_$($w.Name)"
-    if (Test-Path $whlDir) { Remove-Item -Recurse -Force $whlDir }
-    Expand-Archive -Path $whlPath -DestinationPath $whlDir -Force
-    Get-ChildItem -Path $whlDir -Recurse -Filter "*.dll" | Copy-Item -Destination $SherpaLib -Force
-    if (-not (Test-Path (Join-Path $SherpaLib $w.Check))) {
-        throw "Expected DLL $($w.Check) not found after extracting $($whl.filename)"
-    }
+} else {
+    Write-Host "  [SKIP] NVIDIA CUDA 12 / cuDNN 9 DLLs (no NVIDIA GPU detected)" -ForegroundColor DarkGray
 }
 
-Write-Host "`n[2/7] Downloading NVIDIA Parakeet TDT 0.6B v2 (Primary GPU Speech Model)..." -ForegroundColor Green
-$GpuNames = @()
-try {
-    $GpuNames += @(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
-} catch {}
-if (-not $GpuNames -or ($GpuNames -join " ") -notmatch "NVIDIA") {
-    $nvsmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
-    if ($nvsmi) {
-        try {
-            $GpuNames += @(& nvidia-smi --query-gpu=name --format=csv,noheader 2>$null)
-        } catch {}
-    }
-}
-$HasNvidia = [bool]($GpuNames | Where-Object { $_ -match "NVIDIA" })
-$IsRtx40 = [bool]($GpuNames | Where-Object { $_ -match "RTX\s*40\d{2}" })
-if (-not $HasNvidia) {
-    Write-Host "  [WARN] No NVIDIA GPU detected. Speech Bridge will run in CPU fallback mode." -ForegroundColor Yellow
-    Write-Host "         Run speech-bench.exe after setup to confirm speed and best settings for your CPU." -ForegroundColor DarkYellow
-}
+Write-Host "`n[2/7] Downloading NVIDIA Parakeet TDT 0.6B v2 (Primary Speech Model)..." -ForegroundColor Green
 $ParakeetDir = Join-Path $Root "models\parakeet"
 if ($IsRtx40) {
     $MatchedGpu = ($GpuNames | Where-Object { $_ -match "RTX\s*40\d{2}" } | Select-Object -First 1).Trim()
@@ -182,35 +216,39 @@ Get-ResumableFile `
     (Join-Path $Root "models\speaker\wespeaker_en_voxceleb_CAM++.onnx") "WeSpeaker CAM++ Speaker ID (28 MB)"
 
 Write-Host "`n[4/7] Downloading Local LLM Phonetic Polisher (Qwen2.5-1.5B Q4_K_M + llama.cpp CUDA)..." -ForegroundColor Green
-Get-ResumableFile `
-    "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf" `
-    (Join-Path $Root "models\llm\qwen2.5-1.5b-instruct-q4_k_m.gguf") "Qwen2.5-1.5B-Instruct Q4_K_M (~1.06 GB)" 900000000
+if ($InstallCuda) {
+    Get-ResumableFile `
+        "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf" `
+        (Join-Path $Root "models\llm\qwen2.5-1.5b-instruct-q4_k_m.gguf") "Qwen2.5-1.5B-Instruct Q4_K_M (~1.06 GB)" 900000000
 
-$LlamaDir = Join-Path $Root "runtime\llama-cuda"
-if (-not (Test-Path (Join-Path $LlamaDir "llama-server.exe"))) {
-    Write-Host "  [GET ] Latest llama.cpp CUDA 12.4 Windows binary..." -ForegroundColor Cyan
-    $lRels = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15"
-    $asset = $null
-    foreach ($r in $lRels) {
-        $hit = $r.assets | Where-Object { $_.name -like "llama-*-bin-win-cuda-12.4-x64.zip" } | Select-Object -First 1
-        if ($hit) {
-            $asset = $hit
-            Write-Host "  [INFO] Selected llama.cpp release $($r.tag_name) ($($hit.name))" -ForegroundColor DarkGray
-            break
-        }
-    }
-    if (-not $asset) {
-        throw "Could not find a llama.cpp CUDA 12.4 win-x64 release asset on GitHub."
-    }
-    $lzip = Join-Path $Tmp $asset.name
-    Get-ResumableFile $asset.browser_download_url $lzip "llama.cpp CUDA 12.4 ($($r.tag_name))" 1000000
-    New-Item -ItemType Directory -Force -Path $LlamaDir | Out-Null
-    Expand-Archive -Path $lzip -DestinationPath $LlamaDir -Force
+    $LlamaDir = Join-Path $Root "runtime\llama-cuda"
     if (-not (Test-Path (Join-Path $LlamaDir "llama-server.exe"))) {
-        throw "llama-server.exe not found after extracting $($asset.name)"
+        Write-Host "  [GET ] Latest llama.cpp CUDA 12.4 Windows binary..." -ForegroundColor Cyan
+        $lRels = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=15"
+        $asset = $null
+        foreach ($r in $lRels) {
+            $hit = $r.assets | Where-Object { $_.name -like "llama-*-bin-win-cuda-12.4-x64.zip" } | Select-Object -First 1
+            if ($hit) {
+                $asset = $hit
+                Write-Host "  [INFO] Selected llama.cpp release $($r.tag_name) ($($hit.name))" -ForegroundColor DarkGray
+                break
+            }
+        }
+        if (-not $asset) {
+            throw "Could not find a llama.cpp CUDA 12.4 win-x64 release asset on GitHub."
+        }
+        $lzip = Join-Path $Tmp $asset.name
+        Get-ResumableFile $asset.browser_download_url $lzip "llama.cpp CUDA 12.4 ($($r.tag_name))" 1000000
+        New-Item -ItemType Directory -Force -Path $LlamaDir | Out-Null
+        Expand-Archive -Path $lzip -DestinationPath $LlamaDir -Force
+        if (-not (Test-Path (Join-Path $LlamaDir "llama-server.exe"))) {
+            throw "llama-server.exe not found after extracting $($asset.name)"
+        }
+    } else {
+        Write-Host "  [SKIP] llama-server.exe (already present)" -ForegroundColor DarkGray
     }
 } else {
-    Write-Host "  [SKIP] llama-server.exe (already present)" -ForegroundColor DarkGray
+    Write-Host "  [SKIP] Qwen2.5-1.5B LLM & llama.cpp CUDA (no NVIDIA GPU detected; app auto-enables Laptop mode)" -ForegroundColor DarkGray
 }
 
 Write-Host "`n[5/7] Downloading Piper Neural TTS Engine & Offline Voices..." -ForegroundColor Green
@@ -338,6 +376,36 @@ if (-not (Test-Path $ExePath) -or -not (Test-Path $BenchExePath)) {
                 }
             } else {
                 throw "Rust is required to build missing executables from source. Install Rust from https://rustup.rs or extract SpeechBridge.zip."
+            }
+        }
+        $activeToolchain = ""
+        try { $activeToolchain = (& rustup show active-toolchain 2>$null | Out-String).Trim() } catch {}
+        if ($activeToolchain -notmatch "gnu") {
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
+            $hasVcTools = $false
+            if (Test-Path $vswhere) {
+                $foundVc = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2>$null | Out-String).Trim()
+                if ($foundVc) { $hasVcTools = $true }
+            }
+            if (-not $hasVcTools) {
+                Write-Host "  [WARN] MSVC C++ Build Tools (link.exe) were not detected." -ForegroundColor Yellow
+                $btAns = Read-Host "Install Visual Studio 2022 Build Tools (C++ workload)? [Y/n]"
+                if ($btAns -eq "" -or $btAns -match "^[Yy]") {
+                    if (Get-Command winget -ErrorAction SilentlyContinue) {
+                        Write-Host "  [GET ] Installing VS 2022 Build Tools via winget..." -ForegroundColor Cyan
+                        & winget install -e --id Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended" --accept-package-agreements --accept-source-agreements
+                    } else {
+                        $btExe = Join-Path $Tmp "vs_BuildTools.exe"
+                        Get-ResumableFile "https://aka.ms/vs/17/release/vs_BuildTools.exe" $btExe "VS 2022 Build Tools bootstrapper" 1000000
+                        Write-Host "  [RUN ] Installing VS 2022 Build Tools (C++ workload)..." -ForegroundColor Cyan
+                        $btProc = Start-Process -FilePath $btExe -ArgumentList "--quiet", "--wait", "--norestart", "--add", "Microsoft.VisualStudio.Workload.VCTools", "--includeRecommended" -Wait -PassThru
+                        if ($btProc.ExitCode -ne 0 -and $btProc.ExitCode -ne 3010) {
+                            throw "VS 2022 Build Tools install failed (exit $($btProc.ExitCode))."
+                        }
+                    }
+                } else {
+                    throw "Visual Studio Build Tools (C++ workload) is required for MSVC builds. Install from https://visualstudio.microsoft.com/visual-cpp-build-tools/ or download prebuilt SpeechBridge.zip."
+                }
             }
         }
         Write-Host "  [BLD ] Building release binaries with cargo..." -ForegroundColor Cyan

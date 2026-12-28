@@ -70,7 +70,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path $inner | Out-Null
           Copy-Item "target\release\speech-bridge.exe" $inner
           Copy-Item "target\release\speech-bench.exe" $inner
-          Copy-Item "Setup.bat","setup.ps1","hotwords.txt","README.md" $inner
+          Copy-Item "Setup.bat","setup.ps1","Laptop.bat","hotwords.txt","README.md" $inner
           Compress-Archive -Path $inner -DestinationPath "SpeechBridge.zip" -CompressionLevel Optimal
 
           # 2. RustyVoiceCloner.zip

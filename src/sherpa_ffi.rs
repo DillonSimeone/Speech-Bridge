@@ -1599,6 +1599,10 @@ fn group_voice_turns() {
     let rt = SherpaRuntime::load().unwrap();
     let mut vad = SileroVad::load(Arc::clone(&rt), 0.35).unwrap();
     let mut tracker = WeSpeakerTracker::load(rt).unwrap();
+    // Synthetic Piper fixtures require 0.82 to separate all 3 voices; real-mic default stays 0.40.
+    if std::env::var_os("SPEECH_BRIDGE_SPEAKER_THRESHOLD").is_none() {
+        tracker.set_cosine_threshold(0.82);
+    }
     let mut decoder = StreamDecoder::new(DenoiseMode::Off, true);
     let mut events = Vec::new();
     for chunk in pcm.chunks_exact(CHUNK_SAMPLES) {

@@ -2,11 +2,11 @@
 
 ## Install and update
 
-Install Rust with Cargo and the Windows GNU toolchain used by this project. Close Speech Bridge and Speech Bench before replacing either executable.
+Install Rust with Cargo and the Windows MSVC toolchain (`x86_64-pc-windows-msvc`) with Visual Studio 2022 Build Tools (C++ workload). Close Speech Bridge and Speech Bench before replacing either executable.
 
 1. Pull the repository changes.
 2. Run `Rebuild.bat`. Cargo builds both release binaries using Cargo.lock and reuses unchanged dependencies. The script copies both EXEs next to the batch file and verifies the copies. If either copy fails, close both apps and repeat this step.
-3. On a new PC or when models or runtimes are missing, run `Setup.bat`. Setup downloads large assets, including CUDA dependencies even on a CPU machine, and launches the normal app. It skips existing executables and many existing downloads. It does not validate all model contents.
+3. On a new PC or when models or runtimes are missing, run `Setup.bat`. Setup checks/installs the Microsoft Visual C++ 2015–2022 x64 Redistributable, skips optional CUDA 12 / cuDNN 9 DLLs and CUDA LLM downloads on CPU-only PCs (override with `SPEECH_BRIDGE_FORCE_CUDA=1`), caches downloaded wheels by exact filename, and checks for MSVC Build Tools before compiling from source. It skips existing executables and many existing downloads.
 4. For lightweight startup, close the normal app and run `Laptop.bat`. For subsequent source updates, repeat steps 1 and 2.
 
 The EXEs and local runtimes are ignored by Git. Rebuilding leaves models, voices, and transcripts in place. Neither script updates a running instance.
@@ -18,7 +18,7 @@ The EXEs and local runtimes are ignored by Git. Rebuilding leaves models, voices
 * For fast replies, keep VIBE off. Online mode enables GAP and waits for 500 ms of quiet. Click a queued reply to speak immediately. Plain Piper synthesizes the whole reply before playback, so long messages can take longer.
 * For groups, use Balanced denoising, SPK on, and CLR between conversations. CLR also clears both panes. VoxLock isolates a single voice. Simultaneous speech or several voices in one uninterrupted turn can still share a label.
 
-The speaker matching threshold defaults to 0.82. If one person receives several colors, try a lower value. If several people share a color, try a higher value. In PowerShell, set `$env:SPEECH_BRIDGE_SPEAKER_THRESHOLD = '0.75'` before launching. Close that shell to discard the override for future sessions.
+The speaker matching threshold defaults to 0.40 (for real microphones). If one person receives several colors, try a lower value. If several people share a color, try a higher value. In PowerShell, set `$env:SPEECH_BRIDGE_SPEAKER_THRESHOLD = '0.65'` before launching. Close that shell to discard the override for future sessions.
 
 ## Local checks
 
